@@ -1,0 +1,44 @@
+name: update
+on:
+  schedule:
+    - cron: "10 9 * * 1-5"
+    - cron: "40 12 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: unzip -q -o tw-stock.zip -d app
+      - uses: actions/cache/restore@v6
+        with:
+          path: app/data
+          key: stock-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: stock-
+      - run: pip install -q -r requirements.txt && python build.py public
+        working-directory: app
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+      - uses: actions/cache/save@v6
+        if: always() && hashFiles('app/data/stock.db') != ''
+        with:
+          path: app/data
+          key: stock-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app/public
+      - id: deploy
+        uses: actions/deploy-pages@v5
